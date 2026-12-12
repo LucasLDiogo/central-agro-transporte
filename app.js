@@ -90,6 +90,8 @@ function spark(serie, cor) {
   return `<svg class="spark" viewBox="0 0 400 110" preserveAspectRatio="none"><defs><linearGradient id="g${cor.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".35"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient></defs>` +
     `<path d="${d} L400 110 L0 110 Z" fill="url(#g${cor.slice(1)})"/><path class="traco" d="${d}" fill="none" stroke="${cor}" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
+/* avisos do INMET ainda vigentes: 'fim' vem como 'AAAA-MM-DD HH:MM' no horario de Brasilia */
+const alertasVigentes = () => (E.dados?.alertas || []).filter(a => !a.fim || new Date(a.fim.replace(' ', 'T') + ':00-03:00').getTime() > Date.now());
 const haQuanto = iso => { if (!iso) return ''; const m = Math.max(0, (Date.now() - new Date(iso).getTime()) / 60000); return m < 60 ? `há ${Math.round(m)} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
 const hhmm = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -105,6 +107,9 @@ const TELAS = {
         <div class="cartao agora anima">
           <div><div style="display:flex;justify-content:space-between;align-items:flex-start"><div class="num tempzao" data-conta="${c.temperature_2m}" data-dec="0">${nf(c.temperature_2m, 0)}<sup>°C</sup></div>${icone(c.weather_code, c.is_day)}</div>
           <div class="desc">${desc}</div><div class="sub">Sensação de ${nf(c.apparent_temperature, 0)}°</div></div>
+          <div class="rot-curva"><span><i style="background:#F2B705"></i>Temperatura nas próximas 24 h · °C</span></div>
+          ${typeof graficoFit === 'function' ? graficoFit({ series: [{ nome: 'Temp', cor: '#F2B705', pontos: m.hourly.time.slice(i0, i0 + 25).map((t, k) => ({ d: t, v: m.hourly.temperature_2m[i0 + k] })) }],
+            W: 400, H: 220, rotulo: 'hora', fmt: v => nf(v, 0) + '°', margem: [14, 58, 28, 42] }) : ''}
           <div><div class="rot">Hoje</div><div class="num" style="font-size:46px;margin-top:6px"><span class="baixa" style="color:var(--blue)">${nf(d.temperature_2m_min[0], 0)}°</span> <span class="neutro" style="font-weight:600">/</span> <span style="color:var(--amber)">${nf(d.temperature_2m_max[0], 0)}°</span></div>
           <div class="sub">Sol nasce ${hhmm(d.sunrise[0])} · se põe ${hhmm(d.sunset[0])}</div></div>
         </div>
@@ -189,10 +194,12 @@ const TELAS = {
           ${linhas.map(l => `<path class="traco" d="${l.idx.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${l.cor}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/><circle class="ponta" cx="${X(datas.length - 1)}" cy="${Y(l.idx[l.idx.length - 1])}" r="7" fill="${l.cor}"/>`).join('')}
           ${fins.map(f => `<text class="ponta" x="${W - mR + 14}" y="${f.y + 7}" fill="${f.l.cor}" font-size="20" font-weight="700">${f.l.nome}</text>`).join('')}
         </svg></div>
-        <div class="cartao anima"><table class="tabela"><tr><th>Variação</th><th>Dia</th><th>7 dias</th><th>30 dias</th></tr>
+        <div class="cartao anima"><div class="tab-wrap"><table class="tabela"><tr><th>Variação</th><th>Dia</th><th>7 dias</th><th>30 dias</th></tr>
           ${itens.map(x => `<tr><td><i style="background:${x.cor}"></i>${x.nome}<small>${x.sub}</small></td><td class="${cls(x.dia)}">${pct(x.dia)}</td><td class="${cls(x.d7)}">${pct(x.d7)}</td><td class="${cls(x.d30)}">${pct(x.d30)}</td></tr>`).join('')}
-        </table>
-        <div class="extra" style="margin-top:22px;font:500 17px/1.45 var(--txt);color:var(--muted)">Soja e trigo comparados pelo contrato futuro de Chicago, em dólar. O histórico dos indicadores CEPEA em reais começa a ser acumulado a partir da primeira coleta deste painel.</div></div>
+        </table></div>
+        ${(() => { const o = itens.filter(x => x.d30 != null).sort((a, b) => b.d30 - a.d30); if (o.length < 2) return '';
+          const hi = o[0], lo = o[o.length - 1]; return `<div class="destaque-comp"><div><small>Maior alta · 30 dias</small><b class="${cls(hi.d30)}">${pct(hi.d30)}</b><span>${hi.nome}</span></div><div><small>Maior queda · 30 dias</small><b class="${cls(lo.d30)}">${pct(lo.d30)}</b><span>${lo.nome}</span></div></div>`; })()}
+        <div class="extra" style="margin-top:16px;font:500 16px/1.45 var(--txt);color:var(--muted)">Soja e trigo comparados pelo contrato futuro de Chicago, em dólar. O histórico dos indicadores CEPEA em reais começa a ser acumulado a partir da primeira coleta deste painel.</div></div>
       </div>`;
   }, fala() {
     const m = this.itens().filter(x => x.d30 != null).sort((a, b) => Math.abs(b.d30) - Math.abs(a.d30))[0];
@@ -201,7 +208,7 @@ const TELAS = {
 
   rota: { nome: 'Rota até Rio Grande', pronto: () => !!E.rota, risco: p => p.mm >= 30 ? 'perigo' : (p.mm >= 10 || p.prob >= 75) ? 'atencao' : '', render() {
     const R = E.rota, n = R.length, W = 1314, x = i => 90 + i / (n - 1) * (W - 180), yL = 286;
-    const avisos = (E.dados?.alertas || []).slice(0, 2);
+    const avisos = alertasVigentes().slice(0, 2);
     const ruins = R.filter(p => this.risco(p));
     $('#t-rota').innerHTML = `
       <div class="cab"><div><small>Clima no corredor de escoamento</small><h2>${esc(R[0].nome)} → ${esc(R[n - 1].nome)}</h2></div><div class="fonte">Chuva prevista para as próximas 24 h<br>Open-Meteo · avisos do INMET</div></div>
@@ -210,20 +217,20 @@ const TELAS = {
           <svg class="linha" viewBox="0 0 ${W} 590" preserveAspectRatio="none"><line x1="${x(0)}" x2="${x(n - 1)}" y1="${yL}" y2="${yL}" stroke="#14384F" stroke-width="16" stroke-linecap="round"/><line id="trilhoCor" x1="${x(0)}" x2="${x(n - 1)}" y1="${yL}" y2="${yL}" stroke="#0EB194" stroke-width="5" stroke-dasharray="14 16" stroke-linecap="round"/>
             ${R.map((p, i) => `<circle cx="${x(i)}" cy="${yL}" r="15" fill="#081F2E" stroke="${{ perigo: '#E5484D', atencao: '#F2B705' }[this.risco(p)] || '#0EB194'}" stroke-width="6"/>`).join('')}</svg>
           <div id="caminhao"><svg viewBox="0 0 96 56"><rect x="2" y="8" width="58" height="32" rx="5" fill="#0EB194"/><path d="M62 18h16l14 12v10H62z" fill="#55C94F"/><path d="M67 22h9l8 7H67z" fill="#081F2E"/><circle cx="20" cy="44" r="8" fill="#E6EEF2"/><circle cx="46" cy="44" r="8" fill="#E6EEF2"/><circle cx="78" cy="44" r="8" fill="#E6EEF2"/><circle cx="20" cy="44" r="3" fill="#081F2E"/><circle cx="46" cy="44" r="3" fill="#081F2E"/><circle cx="78" cy="44" r="3" fill="#081F2E"/></svg></div>
-          ${R.map((p, i) => `<div class="parada anima ${this.risco(p)}" style="left:${x(i) / W * 100}%;top:${i % 2 ? 334 : 0}px"><div class="cx"><h4>${esc(p.nome)}</h4>${icone(p.cod, p.dia)}<b>${nf(p.temp, 0)}°</b><em>${nf(p.mm, 0)} mm · ${nf(p.prob, 0)}%</em><span>vento ${nf(p.vento, 0)} km/h</span></div></div>`).join('')}
+          ${R.map((p, i) => `<div class="parada anima ${this.risco(p)}" style="left:${x(i) / W * 100}%;${i % 2 ? 'bottom:0' : 'top:0'}"><div class="cx"><h4>${esc(p.nome)}</h4>${icone(p.cod, p.dia)}<b>${nf(p.temp, 0)}°</b><em>${nf(p.mm, 0)} mm · ${nf(p.prob, 0)}%</em><span>vento ${nf(p.vento, 0)} km/h</span></div></div>`).join('')}
         </div>
         <div class="avisos">
-          ${avisos.length ? avisos.map(a => `<div class="aviso anima" style="border-left-color:${esc(a.cor || '#F2B705')}"><b>INMET · ${esc(a.descricao)} (${esc(a.severidade)})</b>${esc(a.cidades.join(', '))} · até ${esc((a.fim || '').slice(8, 10) + '/' + (a.fim || '').slice(5, 7))} · ${esc(a.risco)}</div>`).join('')
-            : `<div class="aviso ok anima"><b>Sem avisos do INMET para as cidades do corredor</b>Consulta feita ${haQuanto(E.dados?.gerado_em)}.</div>`}
-          <div class="aviso anima ${ruins.length ? '' : 'ok'}"><b>${ruins.length ? 'Atenção à chuva no trajeto' : 'Trajeto sem chuva forte prevista'}</b>${ruins.length ? ruins.map(p => `${esc(p.nome)}: ${nf(p.mm, 0)} mm`).join(' · ') : 'Nenhuma cidade com mais de 10 mm nas próximas 24 h.'}</div>
+          ${avisos.length ? avisos.map(a => `<div class="aviso anima" style="border-left-color:${esc(a.cor || '#F2B705')}"><b>INMET · ${esc(a.descricao)} (${esc(a.severidade)})</b><span class="txt">${esc(a.cidades.join(', '))} · até ${esc((a.fim || '').slice(8, 10) + '/' + (a.fim || '').slice(5, 7))} · ${esc(a.risco)}</span></div>`).join('')
+            : `<div class="aviso ok anima"><b>Sem avisos do INMET vigentes no corredor</b><span class="txt">Consulta feita ${haQuanto(E.dados?.gerado_em)}.</span></div>`}
+          <div class="aviso anima ${ruins.length ? '' : 'ok'}"><b>${ruins.length ? 'Atenção à chuva no trajeto' : 'Trajeto sem chuva forte prevista'}</b><span class="txt">${ruins.length ? ruins.map(p => `${esc(p.nome)}: ${nf(p.mm, 0)} mm`).join(' · ') : 'Nenhuma cidade com mais de 10 mm nas próximas 24 h.'}</span></div>
         </div>
       </div>`;
-  }, entrar() {
-    const t = $('.trilho'), w = t.clientWidth; gsap.killTweensOf('#caminhao');
-    gsap.fromTo('#caminhao', { x: 90 / 1314 * w - 48, y: 286 / 590 * t.clientHeight - 66 }, { x: (1314 - 90) / 1314 * w - 48, duration: 16, ease: 'power1.inOut', repeat: -1, repeatDelay: 1.2 });
+  }, sair() { gsap.killTweensOf(['#caminhao', '#trilhoCor']); }, entrar() {
+    const t = $('.trilho'), w = t.clientWidth; gsap.killTweensOf(['#caminhao', '#trilhoCor']);
+    gsap.fromTo('#caminhao', { x: 90 / 1314 * w - 48, y: 286 / 590 * t.clientHeight - 50 }, { x: (1314 - 90) / 1314 * w - 48, duration: 16, ease: 'power1.inOut', repeat: -1, repeatDelay: 1.2 });
     gsap.to('#trilhoCor', { strokeDashoffset: -300, duration: 10, ease: 'none', repeat: -1 });
   }, fala() {
-    const pior = [...E.rota].sort((a, b) => b.mm - a.mm)[0]; const av = (E.dados?.alertas || [])[0];
+    const pior = [...E.rota].sort((a, b) => b.mm - a.mm)[0]; const av = alertasVigentes()[0];
     if (av) return { texto: `**Pisca-alerta ligado** na rota: aviso de ${av.descricao.toLowerCase()} em ${av.cidades[0]}.`, tom: 'alerta' };
     if (this.risco(pior)) return { texto: `**Pé no freio, comboio!** ${nf(pior.mm, 0)} mm de chuva previstos em ${pior.nome}.`, tom: 'alerta' };
     return { texto: 'Rota até Rio Grande sem chuva forte prevista. **Estrada limpa**, tchê!', tom: 'festa' };
@@ -363,43 +370,70 @@ const Show = { ordem: [], pos: -1, pausado: false, trocando: false, ultimaTroca:
   disponiveis() { return E.cfg.telas.ordem.filter(id => TELAS[id] && TELAS[id].pronto()); },
   programacao() {
     const nova = this.disponiveis();
-    if (nova.join() !== this.ordem.join()) { this.ordem = nova; $('#programacao').innerHTML = nova.map((id, i) => `<li data-id="${id}"><i>${i + 1}</i>${esc(TELAS[id].nome)}<u></u></li>`).join(''); }
+    if (nova.join() !== this.ordem.join()) { this.ordem = nova; $('#programacao').innerHTML = nova.map((id, i) => `<li data-id="${id}"><i>${i + 1}</i>${esc(TELAS[id].nome)}<u></u></li>`).join('');
+      $('#trilha .segs').innerHTML = nova.map(id => `<i data-id="${id}"><b></b></i>`).join(''); }
     $$('#programacao li').forEach(li => li.classList.toggle('ativa', li.dataset.id === this.atual));
+    const k = this.ordem.indexOf(this.atual);
+    $$('#trilha .segs i').forEach((el, i) => { el.classList.toggle('feito', i < k); if (i !== k) gsap.set($('b', el), { scaleX: 0 }); });
+    if (k >= 0) { const prox = TELAS[this.ordem[(k + 1) % this.ordem.length]];
+      $('#trilha .rotulo').innerHTML = `<b>${String(k + 1).padStart(2, '0')}</b> / ${String(this.ordem.length).padStart(2, '0')} · ${esc(TELAS[this.atual].nome)} &nbsp;›&nbsp; <em>a seguir: ${esc(prox.nome)}</em>`; }
   },
   proxima(passo = 1) { this.programacao(); if (!this.ordem.length) return; const i = this.ordem.indexOf(this.atual); this.ir(this.ordem[(i + passo + this.ordem.length) % this.ordem.length]); },
   ir(id) {
     if (this.trocando || !TELAS[id] || !TELAS[id].pronto()) return; this.trocando = true; this.ultimaTroca = Date.now();
-    const velha = this.atual, nova = TELAS[id], sec = $('#t-' + id), secVelha = velha && $('#t-' + velha);
-    gsap.killTweensOf('#programacao u'); gsap.set('#programacao u', { scaleX: 0 }); this.tempo?.kill(); if (velha) TELAS[velha].sair?.();
+    const velha = this.atual, nova = TELAS[id], sec = $('#t-' + id), secVelha = velha && velha !== id && $('#t-' + velha);
+    gsap.killTweensOf('#trilha .segs b'); this.tempo?.kill(); if (velha) TELAS[velha].sair?.();
     if (Avatar.estado === 'dormindo') Avatar.acordar(false);
     Avatar.alerta(false);
-    nova.render(); this.atual = id; this.programacao();
-    const tl = gsap.timeline({ onComplete: () => { this.trocando = false; this.depois(id); } });
-    if (secVelha) tl.to(secVelha, { x: -140, opacity: 0, scale: .96, duration: .45, ease: 'power2.in', onComplete: () => gsap.set(secVelha, { visibility: 'hidden' }) });
-    tl.add(() => { if (Avatar.estado === 'acordado') Avatar.tocar('olha'); }, 0)
-      .set(sec, { visibility: 'visible', x: 1480, opacity: 1, scale: 1 }, '>-0.1')
-      .to('#avatar', { x: 34, rotation: 5, duration: .28, ease: 'power2.out' })                 // se prepara
-      .to(sec, { x: 760, duration: .5, ease: 'power3.out' })                  // primeiro puxao
-      .to('#avatar', { x: -26, rotation: -6, duration: .5, ease: 'power3.out' }, '<')
-      .to('#avatar', { x: 10, rotation: 3, duration: .2, ease: 'power1.inOut' })                 // toma folego
-      .to(sec, { x: 0, duration: .7, ease: 'back.out(1.15)' })                // segundo puxao
-      .to('#avatar', { x: -30, rotation: -7, duration: .45, ease: 'power3.out' }, '<')
-      .to('#avatar', { x: 0, rotation: 0, duration: .7, ease: 'elastic.out(1,.55)' }, '>-0.15')
-      .from($$('.anima', sec), { opacity: 0, y: 34, duration: .55, stagger: .06, ease: 'power3.out', clearProps: 'opacity,transform' }, '-=1.0');
-    $$('.traco', sec).forEach(t => { const n = t.getTotalLength ? t.getTotalLength() : 0; if (n) { gsap.set(t, { strokeDasharray: n, strokeDashoffset: n }); tl.to(t, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.inOut' }, '-=1.0'); } });
-    if ($$('.ponta', sec).length) tl.from($$('.ponta', sec), { opacity: 0, duration: .4, stagger: .08 }, '-=.4');
-    $$('[data-conta]', sec).forEach(el => { const alvo = parseFloat(el.dataset.conta), txt = el.firstChild; if (isNaN(alvo) || !txt || txt.nodeType !== 3) return; const pre = txt.nodeValue.trim().startsWith('R$') ? 'R$ ' : '', dec = +(el.dataset.dec ?? 2), o = { v: alvo * .93 }; tl.to(o, { v: alvo, duration: 1.3, ease: 'power2.out', onUpdate: () => { txt.nodeValue = pre + nf(o.v, dec); } }, '-=1.4'); });
+    try { nova.render(); } catch (e) { console.error('tela', id, e); this.trocando = false; return this.pular(id); }
+    this.atual = id; this.programacao();
+    gsap.set(sec, { visibility: 'visible', opacity: 1, x: 0, y: 0, scale: 1, clipPath: 'inset(0% 100% 0% 0%)', zIndex: 2 });
+    if (typeof ajustarGraficos === 'function') { ajustarGraficos(sec); if (encaixar(sec)) ajustarGraficos(sec); } else encaixar(sec);
+    const W = $('#tela').clientWidth;
+    const tl = gsap.timeline({ onComplete: () => { gsap.set(sec, { clearProps: 'clipPath,zIndex' }); this.trocando = false; this.depois(id); } });
+    if (secVelha) {
+      gsap.set(secVelha, { zIndex: 1 });
+      tl.to($$('.anima, .cab', secVelha), { opacity: 0, y: -14, duration: .32, stagger: .025, ease: 'power2.in' }, 0)
+        .to(secVelha, { opacity: 0, scale: .985, duration: .35, ease: 'power2.in', onComplete: () => gsap.set(secVelha, { visibility: 'hidden', clearProps: 'zIndex' }) }, .3);
+    }
+    const t0 = secVelha ? .38 : 0;
+    tl.add(() => { if (Avatar.estado === 'acordado') Avatar.tocar('olha'); }, t0)
+      .fromTo('#varre', { x: 0, opacity: 0 }, { x: W, opacity: 1, duration: .9, ease: 'power3.inOut' }, t0)
+      .to('#varre', { opacity: 0, duration: .25 }, t0 + .78)
+      .to(sec, { clipPath: 'inset(0% 0% 0% 0%)', duration: .9, ease: 'power3.inOut' }, t0)
+      .from($$('.cab small, .cab h2, .cab .fonte', sec), { opacity: 0, x: -24, duration: .5, stagger: .07, ease: 'power3.out', clearProps: 'opacity,transform' }, t0 + .35)
+      .from($$('.anima', sec), { opacity: 0, y: 26, scale: .985, duration: .55, stagger: .05, ease: 'power3.out', clearProps: 'opacity,transform' }, t0 + .45);
+    $$('.traco', sec).forEach(t => { const n = t.getTotalLength ? t.getTotalLength() : 0; if (n) { gsap.set(t, { strokeDasharray: n, strokeDashoffset: n }); tl.to(t, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.inOut' }, t0 + .7); } });
+    if ($$('.ponta', sec).length) tl.from($$('.ponta', sec), { opacity: 0, duration: .4, stagger: .08 }, t0 + 1.6);
+    $$('[data-conta]', sec).forEach(el => { const alvo = parseFloat(el.dataset.conta), txt = el.firstChild; if (isNaN(alvo) || !txt || txt.nodeType !== 3) return; const pre = txt.nodeValue.trim().startsWith('R$') ? 'R$ ' : '', dec = +(el.dataset.dec ?? 2), o = { v: alvo * .93 }; tl.to(o, { v: alvo, duration: 1.3, ease: 'power2.out', onUpdate: () => { txt.nodeValue = pre + nf(o.v, dec); } }, t0 + .5); });
   },
+  /* uma tela com erro nunca deixa a TV parada: pula para a seguinte */
+  pular(id) { const i = this.ordem.indexOf(id); const seg = this.ordem[(i + 1) % this.ordem.length]; if (seg && seg !== id) setTimeout(() => this.ir(seg), 300); },
   depois(id) {
     const tela = TELAS[id]; const fim = () => { if (this.atual === id && !this.pausado) this.proxima(); };
     const propria = tela.entrar?.(fim);
     const f = tela.fala?.(); if (f && Avatar.estado === 'acordado') setTimeout(() => this.atual === id && Avatar.falar(f.texto, f.tom, this.primeira ? f.gesto : (this.primeira = true, 'aceno')), 350);
     if (propria === true) return;
-    const li = $(`#programacao li[data-id="${id}"] u`), seg = +(params.get('seg') || E.cfg.telas.segundosPorTela);
-    this.tempo = gsap.fromTo(li, { scaleX: 0 }, { scaleX: 1, duration: seg, ease: 'none', onComplete: fim }); if (this.pausado) this.tempo.pause();
+    const barra = $(`#trilha .segs i[data-id="${id}"] b`) || {}, seg = +(params.get('seg') || E.cfg.telas.segundosPorTela);
+    this.tempo = gsap.fromTo(barra, { scaleX: 0 }, { scaleX: 1, duration: seg, ease: 'none', onComplete: fim }); if (this.pausado) this.tempo.pause();
   },
   pausar(v = !this.pausado) { this.pausado = v; v ? this.tempo?.pause() : (this.tempo ? this.tempo.resume() : this.proxima()); $('.aovivo').lastChild.nodeValue = v ? 'PAUSADO' : 'AO VIVO'; },
 };
+
+/* ------------------------------------------------------------------ encaixe: nada pode ser cortado na TV */
+function encaixar(sec) {
+  const g = sec.querySelector(':scope > [class^="g-"]'); if (!g) return false;
+  g.style.transform = ''; g.style.width = ''; g.style.flex = '';
+  const r = g.getBoundingClientRect(), hL = g.offsetHeight, wL = g.offsetWidth; if (!r.height || !hL) return false;
+  const esc = r.height / hL; // escala do palco na tela (1 em 1920x1080; outra em TV 4K ou 1366x768)
+  let fundo = r.bottom, dir = r.right;
+  g.querySelectorAll('*').forEach(el => { if (el.closest('svg') && el.tagName !== 'svg') return; const q = el.getBoundingClientRect(); if (q.height && q.width) { fundo = Math.max(fundo, q.bottom); dir = Math.max(dir, q.right); } });
+  const sobraY = (fundo - r.bottom) / esc, sobraX = (dir - r.right) / esc;
+  if (sobraY <= 14 && sobraX <= 4) return false; // cabe na margem do painel: nao mexe
+  const k = Math.max(.82, Math.min(hL / (hL + sobraY), wL / (wL + sobraX)) - .005);
+  g.style.transformOrigin = '0 0'; g.style.transform = `scale(${k})`; g.style.width = (100 / k) + '%'; g.style.flex = `0 0 ${hL / k}px`;
+  return true;
+}
 
 /* ------------------------------------------------------------------ faixa de noticias e cotacoes do rodape */
 let faixaTween = null, faixaChave = '';
@@ -430,7 +464,9 @@ function atualizou() {
   if (!E.cfg) return;
   if (E.clima) { const c = E.clima.current; $('#miniClima').innerHTML = `${icone(c.weather_code, c.is_day)}<div>${nf(c.temperature_2m, 0)}°<small>${esc(E.cfg.cidade.nome)}</small></div>`; }
   const u = moeda('USD'); if (u) $('#miniDolar').innerHTML = `<div>R$ ${nf(u.valor)} <span class="${cls(u.dia)}" style="font-size:20px">${seta(u.dia)} ${pct(u.dia)}</span><small>Dólar</small></div>`;
-  if (E.dados) $('#atualizado').textContent = 'Dados coletados às ' + hhmm(E.dados.gerado_em) + ' de ' + new Date(E.dados.gerado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  if (E.dados) { const idade = (Date.now() - new Date(E.dados.gerado_em).getTime()) / 60000, el = $('#atualizado');
+    el.textContent = (idade > 90 ? 'Atenção: dados de ' : 'Dados coletados às ') + hhmm(E.dados.gerado_em) + ' de ' + new Date(E.dados.gerado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    el.classList.toggle('atrasado', idade > 90); }
   faixa(); Show.programacao();
   if (E.pronto && Show.pos === -1 && Show.ordem.length) { Show.pos = 0; const quer = params.get('tela'); Show.ir(Show.ordem.includes(quer) ? quer : Show.ordem[0]); if (params.get('pausa')) Show.pausado = true; }
 }
@@ -454,7 +490,10 @@ async function iniciar() {
   gsap.to('.b1', { x: 120, y: -80, duration: 26, yoyo: true, repeat: -1, ease: 'sine.inOut' }); gsap.to('.b2', { x: -140, y: 90, duration: 32, yoyo: true, repeat: -1, ease: 'sine.inOut' });
   gsap.to('.aovivo i', { opacity: .25, duration: .8, yoyo: true, repeat: -1 });
   gsap.from('#topo', { y: -110, duration: .9, ease: 'power3.out' }); gsap.from('#rodape', { y: 80, duration: .9, ease: 'power3.out' }); gsap.from('#avatar', { y: 600, duration: 1.1, ease: 'back.out(1.2)', delay: .2 });
-  await Promise.allSettled([carregarDados(), carregarClima(), carregarCambio()]); E.pronto = true; atualizou();
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  carregarCambio();
+  await Promise.race([Promise.allSettled([carregarDados(), carregarClima()]), espera(8000)]); E.pronto = true; atualizou();
+  setInterval(atualizou, 60e3); // reavalia idade dos dados e telas que ficaram prontas depois
   setInterval(carregarDados, 5 * 60e3); setInterval(carregarClima, 10 * 60e3); setInterval(carregarCambio, 3 * 60e3); setInterval(tedio, 8000);
   setInterval(() => { if (new Date().getHours() === 4 && performance.now() > 3600e3) location.reload(); }, 20 * 60e3); // pega versao nova de madrugada
 

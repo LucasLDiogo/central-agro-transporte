@@ -2,9 +2,15 @@ name: Atualizar dados
 
 # Coleta cambio, graos, diesel, avisos do INMET e noticias a cada 20 minutos
 # e publica o arquivo dados.json no ramo "dados" (o painel le esse arquivo).
+#
+# Por que um laco: o GitHub atrasa muito os agendamentos (cron) de repositorios publicos.
+# Na pratica o cron de 20 min rodava a cada 8 a 15 horas e a TV mostrava dados velhos.
+# Agora cada rodada fica ativa ~5h35, coleta e publica a cada 20 min e, ao terminar,
+# dispara a proxima rodada. O cron continua como reserva: se a corrente parar, ele a religa.
+
 on:
   schedule:
-    - cron: '13,33,53 * * * *'
+    - cron: '13 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -12,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: dados
@@ -20,9 +27,11 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     env:
       REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      INTERVALO_SEG: 1200      # 20 min entre coletas
+      DURACAO_MIN: 335         # tempo de cada rodada antes de encadear a proxima
     steps:
       - name: Baixar o projeto
         run: git clone --quiet --depth 1 "$REPO" projeto
@@ -36,15 +45,31 @@ jobs:
             cp projeto/data/dados.json saida/dados.json || true
           fi
 
-      - name: Coletar
-        run: python3 projeto/coletor/coletar.py saida/dados.json
-
-      - name: Publicar no ramo dados
+      - name: Coletar e publicar a cada 20 min
         run: |
-          cd saida
-          git init --quiet --initial-branch dados
-          git config user.name "central-agro-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dados.json
-          git commit --quiet -m "dados $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push --quiet --force "$REPO" dados
+          publicar() {
+            rm -rf pub && mkdir pub && cp saida/dados.json pub/dados.json
+            git -C pub init --quiet --initial-branch dados
+            git -C pub config user.name "central-agro-bot"
+            git -C pub config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C pub add dados.json
+            git -C pub commit --quiet -m "dados $(date -u +%Y-%m-%dT%H:%MZ)"
+            git -C pub push --quiet --force "$REPO" dados && echo "publicado $(date -u +%H:%MZ)"
+          }
+          fim=$(( $(date +%s) + DURACAO_MIN * 60 ))
+          while :; do
+            inicio=$(date +%s)
+            # pega config.json e coletor novos sem reiniciar a rodada
+            { git -C projeto fetch --quiet --depth 1 origin main && git -C projeto reset --quiet --hard FETCH_HEAD; } || true
+            if timeout 600 python3 projeto/coletor/coletar.py saida/dados.json; then publicar || echo "::warning::falha ao publicar"
+            else echo "::warning::coleta falhou; tenta de novo na proxima volta"; fi
+            prox=$(( inicio + INTERVALO_SEG ))
+            [ "$prox" -ge "$fim" ] && break
+            espera=$(( prox - $(date +%s) )); [ "$espera" -gt 0 ] && sleep "$espera"
+          done
+
+      - name: Encadear a proxima rodada
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dados.yml --ref main -R "${{ github.repository }}" || echo "::warning::nao consegui encadear; o cron religa"

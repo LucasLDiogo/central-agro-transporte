@@ -44,6 +44,13 @@ As regras do cenário ficam em `insights()` no `paineis-negocio.js`; cada item m
 
 **Cotações a cada minuto (opcional):** `cotacoes-worker/worker.js` é um Cloudflare Worker que busca os futuros com cache de 60 s e libera CORS. Depois de publicado, coloque o endereço em `config.json` → `cotacoesUrl` e a tela de energia passa a consultar a cada minuto.
 
+## Transição e preenchimento (v9)
+
+- Troca de tela em estilo broadcast: a tela atual sai em cascata e uma faixa luminosa varre o painel revelando a próxima; cabeçalho e cartões entram em sequência, gráficos se desenham e números contam.
+- Trilha de programação no pé do painel: um segmento por tela (o atual enche no tempo da tela), número da tela e "a seguir".
+- Cada tela ocupa 100% da área: os gráficos de negócio (`graficoFit`) são redesenhados na proporção real do cartão e um encaixe de segurança reduz a grade se algum dado novo deixar o conteúdo maior que a tela (nada é cortado na TV, em qualquer resolução).
+- Avisos do INMET vencidos somem sozinhos; a primeira tela aparece em até 8 s mesmo se uma API demorar; uma tela com erro é pulada em vez de travar a TV.
+
 ## De onde vêm os dados
 
 | Dado | Fonte | Atualização |
@@ -63,7 +70,7 @@ As regras do cenário ficam em `insights()` no `paineis-negocio.js`; cada item m
 | Safra e preço ao produtor | CONAB, Portal de Informações (LevantamentoGraos e PrecosMensalUF) | coletor, a cada 12 h |
 | Chuva nas lavouras do RS | Open-Meteo (14 dias observados + 7 previstos) | coletor |
 
-O coletor (`coletor/coletar.py`) roda no GitHub Actions a cada 20 minutos e publica `dados.json` no ramo `dados`. Se uma fonte falhar, o painel mantém o último valor bom. Nenhum número é inventado: quando não há dado, aparece "—".
+O coletor (`coletor/coletar.py`) roda no GitHub Actions a cada 20 minutos e publica `dados.json` no ramo `dados`. Como o GitHub atrasa muito o cron de repositórios públicos (na prática rodava a cada 8 a 15 h), cada rodada do workflow fica ativa ~5h35 coletando a cada 20 min e, ao terminar, dispara a próxima; o cron de 2 em 2 h só religa a corrente se ela parar. Se a coleta passar de 90 min sem atualizar, o rodapé da TV fica âmbar com "Atenção: dados de HH:MM". Se uma fonte falhar, o painel mantém o último valor bom. Nenhum número é inventado: quando não há dado, aparece "—".
 
 ## Avatar: BeTruck
 

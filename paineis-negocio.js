@@ -20,7 +20,7 @@ function grafico({ series, W = 620, H = 300, fmt = v => nf(v, 2), ref = null, ma
   let min = Math.min(...vals), max = Math.max(...vals); const folga = (max - min) * .12 || max * .05 || 1; min -= folga; max += folga;
   const X = i => mL + i / (xs.length - 1) * (W - mL - mR), Y = v => mT + (1 - (v - min) / (max - min)) * (H - mT - mB);
   const grade = [0, 1, 2, 3].map(i => min + (max - min) * (i + .5) / 4);
-  const fx = d => rotulo === 'mes' ? mesAno(d) : dm(d);
+  const fx = d => rotulo === 'mes' ? mesAno(d) : rotulo === 'hora' ? d.slice(11, 13) + 'h' : dm(d);
   const idxX = [0, Math.round((xs.length - 1) / 2), xs.length - 1];
   const fins = series.map(s => { const u = s.pontos[s.pontos.length - 1]; return u ? { s, u, y: Y(u.v) } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
   for (let i = 1; i < fins.length; i++) if (fins[i].y - fins[i - 1].y < 22) fins[i].y = fins[i - 1].y + 22;
@@ -33,6 +33,17 @@ function grafico({ series, W = 620, H = 300, fmt = v => nf(v, 2), ref = null, ma
         (pts.length ? `<circle cx="${X(pts[pts.length - 1][0]).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="6" fill="${s.cor}"/>` : ''); }).join('')}
     ${fins.map(f => `<text class="ponta" x="${W - mR + 12}" y="${(f.y + 6).toFixed(1)}" fill="${f.s.cor}" font-size="18" font-weight="800">${fmt(f.u.v)}</text>`).join('')}
   </svg>`;
+}
+/* grafico que ocupa todo o espaco livre do cartao: o SVG e redesenhado na proporcao real da caixa
+   (mesma largura de viewBox, logo as fontes ficam do mesmo tamanho; so a altura util cresce) */
+const GF = {}; let gfN = 0;
+function graficoFit(opts) { const k = 'gf' + (++gfN); GF[k] = opts; return `<div class="gfit" data-gf="${k}">${grafico(opts)}</div>`; }
+function ajustarGraficos(raiz) {
+  $$('.gfit[data-gf]', raiz).forEach(el => {
+    const o = GF[el.dataset.gf]; if (!o) return; const w = el.clientWidth, h = el.clientHeight; if (w < 50 || h < 50) return;
+    el.innerHTML = grafico({ ...o, H: Math.max(120, Math.round(o.W * h / w)) });
+  });
+  for (const k in GF) if (!document.querySelector(`.gfit[data-gf="${k}"]`)) delete GF[k];
 }
 const legenda = itens => `<div class="leg">${itens.map(([nome, cor, tr]) => `<span><i style="background:${tr ? 'transparent' : cor};border:2px ${tr ? 'dashed' : 'solid'} ${cor}"></i>${esc(nome)}</span>`).join('')}</div>`;
 
@@ -155,7 +166,7 @@ const TELAS_NEGOCIO = {
             ${barras.map(([n, sub, b, cor]) => `<div class="barra"><div class="b-rot"><b>${n}</b><small>${sub}</small></div><div class="b-trilho"><div class="b-enc" style="width:${(b.valor / maxB * 100).toFixed(1)}%;background:${cor}"></div></div><div class="b-val">${nf(b.valor)}<small class="${cls(b.var_sem_pct)}">${pct(b.var_sem_pct)} sem.</small></div></div>`).join('')}
             <div class="nota">${sem.fonte ? esc(sem.fonte) + ' · semana até ' + dm(sem.biodiesel?.data) : 'Síntese semanal da ANP ainda não coletada'}</div></div>
           <div class="cartao anima"><div class="rot">Semana a semana · R$/litro</div>${legenda(hist.map(h => [h.nome, h.cor, h.tracejado]))}
-            ${grafico({ series: hist, W: 560, H: 268, rotulo: 'dia' })}</div>
+            ${graficoFit({ series: hist, W: 560, H: 268, rotulo: 'dia' })}</div>
         </div>`;
     },
     entrar() {
@@ -183,7 +194,7 @@ const TELAS_NEGOCIO = {
         const rs = corte(M.rs[chave]), br = corte(M.brasil[chave]); const u = rs[rs.length - 1], a = rs[rs.length - 13];
         return `<div class="cartao anima comb"><div class="linha1"><div class="rot">${titulo}</div>${chip(variacao(u?.v, a?.v))}</div>
           <div class="comb-num"><span><em style="color:${CORES[1]}">● RS</em> <b>R$ ${nf(u?.v)}</b></span><span><em style="color:${CORES[2]}">● Brasil</em> <b>R$ ${nf(br[br.length - 1]?.v)}</b></span><small>${mesAno(u?.d)} · chip: variação em 12 meses no RS</small></div>
-          ${grafico({ series: [{ nome: 'Brasil', cor: CORES[2], pontos: br, fina: true }, { nome: 'RS', cor: CORES[1], pontos: rs }], W: 410, H: 250, margem: [14, 70, 30, 52] })}</div>`;
+          ${graficoFit({ series: [{ nome: 'Brasil', cor: CORES[2], pontos: br, fina: true }, { nome: 'RS', cor: CORES[1], pontos: rs }], W: 410, H: 250, margem: [14, 70, 30, 52] })}</div>`;
       };
       const cid = (P?.cidades || []).slice().sort((a, b) => b.valor - a.valor), rsUlt = P?.rs?.s10?.slice(-1)[0];
       const vmin = Math.min(...cid.map(c => c.valor), rsUlt?.v ?? 99) - .25, vmax = Math.max(...cid.map(c => c.valor), rsUlt?.v ?? 0) + .05;
@@ -215,23 +226,27 @@ const TELAS_NEGOCIO = {
         return `<div class="cartao anima"><div class="linha1"><div class="rot">${titulo} · preço ao produtor</div>${chip(variacao(u?.v, a?.v))}</div>
           <div class="comb-num"><span>RS <b>R$ ${nf(u?.v, dec)}</b><small style="display:inline;margin-left:8px">${esc(C[k]?.unidade || '')}</small></span><small>${mesAno(u?.d)} · chip: variação desde ${mesAno(a?.d)}</small></div>
           ${legenda([['RS', CORES[1]], ['Paraná', CORES[2], true]])}
-          ${grafico({ series: [{ nome: 'PR', cor: CORES[2], pontos: pr, tracejado: true, fina: true }, { nome: 'RS', cor: CORES[1], pontos: rs }], W: 600, H: 178, fmt: v => nf(v, 0), margem: [10, 76, 26, 60] })}</div>`;
+          ${graficoFit({ series: [{ nome: 'PR', cor: CORES[2], pontos: pr, tracejado: true, fina: true }, { nome: 'RS', cor: CORES[1], pontos: rs }], W: 600, H: 178, fmt: v => nf(v, 0), margem: [10, 76, 26, 60] })}</div>`;
       };
       const sj = (S.soja || []).slice(-1)[0], ant = (S.soja || []).slice(-2)[0];
       let safra = '<div class="vazio">Levantamentos da CONAB ainda não coletados.</div>';
       if (sj) {
-        const max = Math.max(...sj.levs.map(l => l.rs_prod || 0)), H = 210;
-        safra = `<div class="levs">${sj.levs.map(l => `<div class="lev"><b>${nf((l.rs_prod || 0) / 1000, 1)}</b><div class="lev-b" style="height:${((l.rs_prod || 0) / max * H).toFixed(0)}px"></div><small>${l.mes}</small></div>`).join('')}</div>
+        const max = Math.max(...sj.levs.map(l => l.rs_prod || 0));
+        safra = `<div class="levs">${sj.levs.map(l => `<div class="lev"><b>${nf((l.rs_prod || 0) / 1000, 1)}</b><div class="lev-b" style="height:calc((100% - 44px) * ${((l.rs_prod || 0) / max).toFixed(3)})"></div><small>${l.mes}</small></div>`).join('')}</div>
           <div class="nota">RS em milhões de t. Brasil: ${nf(sj.levs[0].br_prod / 1000, 1)} → ${nf(sj.levs[sj.levs.length - 1].br_prod / 1000, 1)} milhões de t${ant && ant !== sj ? ` · safra ${ant.ano} no RS: ${nf(ant.levs[ant.levs.length - 1].rs_prod / 1000, 1)}` : ''}</div>`;
       }
       const dest = (E.cfg.destaques || []).filter(d => d.tela === 'safra' && (!d.valido_ate || d.valido_ate >= hojeISO()));
+      const vistos = new Set(), manchetes = ['lavouras', 'agro'].flatMap(id => (E.dados.noticias?.[id] || []).map(n => ({ ...n, cat: id === 'lavouras' ? 'Lavouras RS' : 'Soja e trigo' })))
+        .filter(n => n.titulo && !vistos.has(n.titulo) && vistos.add(n.titulo)).sort((a, b) => (b.data || '').localeCompare(a.data || '')).slice(0, dest.length ? 1 : 4);
+      const campo = dest.map(d => `<p><b>${esc(d.titulo)}</b> ${esc(d.texto)}<span class="impacto"><em>Impacto:</em> ${esc(d.impacto || '')}</span><small>${esc(d.fonte)}</small></p>`).join('') +
+        manchetes.map(n => `<p class="manchete"><b>${esc(n.cat)} ·</b> ${esc(n.titulo)}<small>${esc(n.fonte)} · ${haQuanto(n.data)}</small></p>`).join('');
       $('#t-safra').innerHTML = `
         <div class="cab"><div><small>Preço e safra, mês a mês</small><h2>Soja e trigo</h2></div><div class="fonte">CONAB · preços mensais por UF e levantamentos da safra<br>atualiza quando a CONAB publica</div></div>
         <div class="g-safra">
           <div class="s-esq">${preco('soja_rs', 'soja_pr', 'Soja', 2)}${preco('trigo_rs', 'trigo_pr', 'Trigo', 0)}</div>
           <div class="s-dir">
             <div class="cartao anima"><div class="rot">Soja ${esc(sj?.ano || '')} no RS · levantamentos CONAB</div>${safra}</div>
-            <div class="cartao anima campo"><div class="rot">Agora no campo</div>${dest.length ? dest.map(d => `<p><b>${esc(d.titulo)}</b> ${esc(d.texto)}<small>${esc(d.fonte)}</small></p>`).join('') : '<div class="vazio">Sem destaque vigente.</div>'}</div>
+            <div class="cartao anima campo"><div class="rot">Agora no campo</div><div class="itens">${campo || '<div class="vazio">Sem destaque vigente.</div>'}</div></div>
           </div>
         </div>`;
     },

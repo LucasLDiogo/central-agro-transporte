@@ -276,6 +276,74 @@ body.sem-cursor{cursor:none}
 .assina small:first-child{color:var(--text);font-weight:600}
 #ajuda{position:absolute;right:40px;top:130px;z-index:9;background:rgba(6,20,29,.96);border:1px solid var(--teal);border-radius:18px;padding:22px 28px;font:500 20px/1.7 var(--txt);display:none}
 #ajuda kbd{display:inline-block;min-width:34px;text-align:center;background:var(--navy6);border-radius:7px;padding:0 9px;margin-right:10px;font:700 17px var(--tit)}
+
+/* ================= v9 · preenchimento total da tela e transicao broadcast ================= */
+/* o painel vira coluna: cabecalho fixo e a grade ocupa exatamente o resto (antes: altura fixa de 726 px) */
+.painel{display:flex;flex-direction:column;padding:30px 36px 50px}
+.painel>.cab{flex:none}
+.painel>[class^="g-"]{flex:1;min-height:0;height:auto!important}
+/* cartoes das grades distribuem o conteudo na altura inteira */
+.g-ener>.cartao,.g-comb>.cartao,.s-esq>.cartao,.s-dir>.cartao,.g-frete>.cartao,.g-comp>.cartao,.cen-dir>.cartao,.c-dir>.cartao{display:flex;flex-direction:column;min-height:0}
+.ener-cards,.s-esq,.s-dir,.ins-grade,.c-dir,.cen-dir{min-height:0}
+.s-esq,.s-dir{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+/* graficos que se ajustam ao espaco livre do cartao (redesenhados na proporcao real) */
+.gfit{flex:1;min-height:120px;position:relative}
+.gfit>svg{position:absolute;inset:0;width:100%;height:100%}
+/* clima: curva das proximas 24 h no meio do cartao grande */
+.agora .gfit{margin:14px -8px 10px}
+.agora .rot-curva{display:flex;gap:18px;align-items:center;font:600 16px var(--txt);color:var(--muted)}
+.agora .rot-curva i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+/* comparativo: tabela ocupa a altura toda */
+.g-comp .tab-wrap{flex:1;display:flex;flex-direction:column}
+.g-comp .tabela{height:100%} .g-comp .tabela td{padding:10px 6px}
+.destaque-comp{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.destaque-comp div{border-radius:14px;padding:12px 16px;background:rgba(20,56,79,.45)}
+.destaque-comp small{display:block;font:700 13px var(--tit);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.destaque-comp b{display:block;font:800 30px var(--tit);margin-top:2px}
+.destaque-comp span{font:600 16px var(--txt);color:var(--muted)}
+/* combustiveis: lista de postos estica e cresce */
+.postos .p-grade{flex:1;grid-auto-rows:1fr;align-content:stretch;gap:4px 44px}
+.postos .p-lin{font-size:21px} .postos .p-lin b{font-size:25px} .postos .p-lin small{font-size:14px} .postos .p-tri{height:18px}
+/* safra: barras dos levantamentos em % da altura livre; "agora no campo" distribui os itens */
+.s-dir .levs{flex:1;height:auto;min-height:150px}
+.lev{height:100%}
+.campo .itens{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}
+.campo p{font-size:17px;margin:0} .campo p.manchete{font-size:18px} .campo p.manchete b{color:var(--teal)}
+.campo .impacto{display:block;margin-top:4px;color:var(--text)} .campo .impacto em{font-style:normal;font-weight:800;color:var(--amber)}
+/* frete e reforma: distribuidos na altura */
+.g-frete .piso{justify-content:space-between}
+.g-frete .linha-t div{font-size:17px}
+.g-frete .reforma .marcos{flex:1;align-content:space-around}
+.marco b{font-size:21px} .marco span{font-size:17px}
+/* rota: posicoes proporcionais (a trilha acompanha a altura real) e avisos sem estourar */
+.g-rota{grid-template-rows:minmax(0,1fr) auto!important}
+.aviso{font-size:18px;line-height:1.35}
+.aviso .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.aviso b{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.parada{width:196px} .parada h4{font-size:24px} .parada svg{width:72px;height:72px} .parada b{font-size:44px} .parada em{font-size:19px} .parada span{font-size:16px}
+/* cenario: linhas da grade nunca passam do cartao */
+.ins-grade{grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto}
+.ins p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ins p.imp{-webkit-line-clamp:3}
+.cen-dir{grid-template-rows:auto minmax(0,1fr)}
+/* noticias: manchete centralizada no cartao, sem vazio embaixo */
+.destaque #destaque{flex:1;display:flex;flex-direction:column;justify-content:center}
+.destaque #destaque .cat{align-self:flex-start;margin-bottom:auto}
+.destaque #destaque h3{font-size:60px;margin:28px 0}
+.destaque #destaque .meta{margin-top:auto}
+
+/* trilha de programacao (estilo broadcast): segmentos por tela, o atual enche no tempo da tela */
+#trilha{position:absolute;left:536px;right:70px;bottom:104px;height:30px;z-index:4;display:flex;align-items:center;gap:22px;pointer-events:none}
+#trilha .segs{flex:1;display:flex;gap:6px}
+#trilha .segs i{position:relative;flex:1;height:5px;border-radius:3px;background:rgba(143,169,184,.2);overflow:hidden}
+#trilha .segs i.feito{background:rgba(14,177,148,.55)}
+#trilha .segs i b{position:absolute;inset:0;background:linear-gradient(90deg,var(--teal),var(--lime));transform-origin:left;transform:scaleX(0)}
+#trilha .rotulo{font:700 16px var(--tit);letter-spacing:.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+#trilha .rotulo b{color:var(--text)} #trilha .rotulo em{font-style:normal;color:var(--teal)}
+/* varredura da transicao: faixa luminosa que revela a tela nova */
+#varre{position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;left:0;z-index:6;border-radius:4px;background:linear-gradient(180deg,transparent,var(--teal) 18%,var(--lime) 50%,var(--teal) 82%,transparent);box-shadow:0 0 28px 6px rgba(14,177,148,.55);opacity:0;pointer-events:none}
+/* dados atrasados: o rodape avisa em ambar */
+#atualizado.atrasado{color:var(--amber)!important;font-weight:700}
 </style>
 </head>
 <body>
@@ -314,7 +382,9 @@ body.sem-cursor{cursor:none}
     <section class="painel" id="t-cenario"></section>
     <section class="painel" id="t-noticias"></section>
     <section class="painel" id="t-video"></section>
+    <i id="varre"></i>
   </main>
+  <div id="trilha"><div class="segs"></div><div class="rotulo"></div></div>
   <footer id="rodape">
     <span class="aovivo"><i></i>AO VIVO</span>
     <div class="ticker"><div class="faixa" id="faixa"></div></div>
@@ -334,7 +404,7 @@ body.sem-cursor{cursor:none}
 </div>
 <script src="vendor/gsap.min.js"></script>
 <script src="assets/betruck/betruck.js?v=1"></script>
-<script src="paineis-negocio.js?v=1"></script>
-<script src="app.js?v=8"></script>
+<script src="paineis-negocio.js?v=2"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
